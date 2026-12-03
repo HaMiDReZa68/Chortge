@@ -130,8 +130,8 @@ object InvoicePdf {
             val nameR = cx - 33f - 12f
             txR(set.name.ifBlank { "—" }, nameR, top + 72f, paint(15f, true))
             val info = paint(9.5f, color = Color.parseColor("#333333"))
-            txL("تاریخ: " + Fa.digits(Jalali.full(inv.ts)), L + 14f, top + 72f, info)
-            txL("شمارهٔ فاکتور: " + Fa.digits(inv.no.toString()), L + 14f, top + 96f, info)
+            if (inv.ts > 0L) txL("تاریخ: " + Fa.digits(Jalali.full(inv.ts)), L + 14f, top + 72f, info)
+            txL("شمارهٔ فاکتور: " + Fa.digits(inv.num), L + 14f, top + 96f, info)
             if (set.address.isNotBlank()) txR("آدرس: " + fit(Fa.digits(set.address), info, nameR - (L + 150f)), nameR, top + 96f, info)
             if (set.phone.isNotBlank()) txR("تلفن: " + Fa.digits(set.phone), nameR, top + 114f, info)
             y = top + hh + 10f
@@ -214,6 +214,7 @@ object InvoicePdf {
         if (tot.disc > 0) rowsT.add(Triple("تخفیف" + if (inv.discMode == 0) " (" + InvFmt.num(inv.discVal) + "٪)" else "", m(tot.disc) + " $unit", 1))
         if (tot.tax > 0) rowsT.add(Triple("مالیات" + if (inv.taxMode == 0) " (" + InvFmt.num(inv.taxVal) + "٪)" else "", m(tot.tax) + " $unit", 0))
         if (tot.debt > 0) rowsT.add(Triple("بدهی قبلی", m(tot.debt) + " $unit", 0))
+        for (p in inv.pays) rowsT.add(Triple("پرداختی" + if (p.ts > 0L) " (" + Fa.digits(Jalali.full(p.ts)) + ")" else "", m(p.amount) + " $unit", 1))
         val rowH = 26f
         val finalH = 34f
         val totW = tw * 0.60f

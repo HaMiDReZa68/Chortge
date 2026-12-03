@@ -80,7 +80,7 @@ fun InvoicesTab(vm: MainViewModel, onSettings: () -> Unit, onEdit: (Invoice?, In
                     Column(Modifier.weight(1f)) {
                         Text(inv.custName.ifBlank { "بدون نام مشتری" }, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            InvFmt.kindLabel(inv.kind) + " " + Fa.digits(inv.no.toString()) + " · " + Fa.digits(Jalali.full(inv.ts)),
+                            InvFmt.kindLabel(inv.kind) + " " + Fa.digits(inv.num) + (if (inv.ts > 0L) " · " + Fa.digits(Jalali.full(inv.ts)) else ""),
                             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -118,7 +118,7 @@ fun InvoicesTab(vm: MainViewModel, onSettings: () -> Unit, onEdit: (Invoice?, In
         )
     }
     delete?.let { d ->
-        ConfirmDialog("حذف سند", "${InvFmt.kindLabel(d.kind)} ${Fa.digits(d.no.toString())} حذف شود؟", onDismiss = { delete = null }) {
+        ConfirmDialog("حذف سند", "${InvFmt.kindLabel(d.kind)} ${Fa.digits(d.num)} حذف شود؟", onDismiss = { delete = null }) {
             vm.deleteInvoice(d); delete = null
         }
     }
@@ -167,6 +167,8 @@ fun InvoiceSettingsPage(vm: MainViewModel, onBack: () -> Unit) {
     var phone by rememberSaveable { mutableStateOf(s.phone) }
     var next by rememberSaveable { mutableStateOf(s.next.toString()) }
     var nextPro by rememberSaveable { mutableStateOf(s.nextPro.toString()) }
+    var pat by rememberSaveable { mutableStateOf(s.pat) }
+    var patPro by rememberSaveable { mutableStateOf(s.patPro) }
     var notes by rememberSaveable { mutableStateOf(s.notes) }
     var toman by rememberSaveable { mutableStateOf(s.toman) }
     var paper by rememberSaveable { mutableStateOf(s.paper) }
@@ -188,11 +190,17 @@ fun InvoiceSettingsPage(vm: MainViewModel, onBack: () -> Unit) {
         }
         SectionCard {
             Text("شماره‌گذاری", fontWeight = FontWeight.Bold)
-            Hint("شمارهٔ فاکتور بعدی؛ بعد از هر فاکتور خودکار یکی بالا می‌رود و موقع ساخت فاکتور هم قابل ویرایش است.")
+            Hint("الگو را بنویس و جای شمارندهٔ خودکار از کلمهٔ number استفاده کن. مثلاً 140505-number می‌شود 140505-1 ، 140505-2 ، … اگر فقط number بنویسی شماره‌ها ساده (۱، ۲، …) است. شماره موقع ثبت فاکتور هم دستی قابل تغییر است و تکراری قبول نمی‌شود.")
             Spacer(Modifier.height(8.dp))
-            Field(next, { next = it }, "شمارهٔ فاکتور فروش بعدی", number = true)
+            Field(pat, { pat = it }, "الگوی شمارهٔ فاکتور فروش")
             Spacer(Modifier.height(8.dp))
-            Field(nextPro, { nextPro = it }, "شمارهٔ پیش‌فاکتور بعدی", number = true)
+            Field(next, { next = it }, "شمارندهٔ بعدی فاکتور فروش", number = true)
+            Hint("نمونه: " + InvFmt.make(pat, parseAmount(next).coerceAtLeast(1L)))
+            Spacer(Modifier.height(10.dp))
+            Field(patPro, { patPro = it }, "الگوی شمارهٔ پیش‌فاکتور")
+            Spacer(Modifier.height(8.dp))
+            Field(nextPro, { nextPro = it }, "شمارندهٔ بعدی پیش‌فاکتور", number = true)
+            Hint("نمونه: " + InvFmt.make(patPro, parseAmount(nextPro).coerceAtLeast(1L)))
         }
         SectionCard {
             Text("توضیحات پایین فاکتور", fontWeight = FontWeight.Bold)
@@ -208,7 +216,12 @@ fun InvoiceSettingsPage(vm: MainViewModel, onBack: () -> Unit) {
         }
         PrimaryButton("ذخیره") {
             vm.saveInvSettings(
-                InvSettings(name.trim(), addr.trim(), phone.trim(), parseAmount(next).coerceAtLeast(1L), parseAmount(nextPro).coerceAtLeast(1L), notes.trim(), toman, paper, true)
+                vm.invSet.copy(
+                    name = name.trim(), address = addr.trim(), phone = phone.trim(),
+                    next = parseAmount(next).coerceAtLeast(1L), nextPro = parseAmount(nextPro).coerceAtLeast(1L),
+                    pat = pat.trim().ifBlank { "number" }, patPro = patPro.trim().ifBlank { "number" },
+                    notes = notes.trim(), toman = toman, paper = paper,
+                )
             )
             onBack()
         }
@@ -227,8 +240,16 @@ fun InvoiceEditPage(vm: MainViewModel, initial: Invoice?, newKind: Int, onBack: 
 
     val invId = rememberSaveable { initial?.id ?: 0L }
     var kind by rememberSaveable { mutableStateOf(initial?.kind ?: newKind) }
-    var no by rememberSaveable { mutableStateOf((initial?.no ?: if (newKind == 1) vm.invSet.nextPro else vm.invSet.next).toString()) }
+    var no by rememberSaveable { mutableStateOf(initial?.num ?: vm.suggestNum(newKind)) }
     var ts by rememberSaveable { mutableStateOf(initial?.ts ?: System.currentTimeMillis()) }
+    val pays = rememberSaveable(
+        saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<Pay>, String>(
+            save = { listOf(paysToJson(it.toList())) },
+            restore = { mutableStateListOf<Pay>().apply { addAll(paysFromJson(it[0])) } },
+        ),
+    ) { mutableStateListOf<Pay>().apply { initial?.let { addAll(it.pays) } } }
+    var payText by rememberSaveable { mutableStateOf("") }
+    var payTs by rememberSaveable { mutableStateOf(System.currentTimeMillis()) }
     var custId by rememberSaveable { mutableStateOf(0L) }
     var cName by rememberSaveable { mutableStateOf(initial?.custName ?: "") }
     var cPhone by rememberSaveable { mutableStateOf(initial?.custPhone ?: "") }
@@ -260,7 +281,7 @@ fun InvoiceEditPage(vm: MainViewModel, initial: Invoice?, newKind: Int, onBack: 
 
     fun build(): Invoice = Invoice(
         id = invId,
-        no = parseAmount(no).coerceAtLeast(1L),
+        num = no.trim(),
         ts = ts,
         custName = cName.trim(), custPhone = cPhone.trim(), custAddr = cAddr.trim(),
         items = items.toList(),
@@ -272,20 +293,33 @@ fun InvoiceEditPage(vm: MainViewModel, initial: Invoice?, newKind: Int, onBack: 
         notes = notes.trim(),
         paid = kind == 0 && paid,
         kind = kind,
+        pays = pays.toList(),
     )
     val draft = build()
     val tot = draft.totals()
+    val numBlank = no.isBlank()
+    val numDup = !numBlank && vm.invNumTaken(kind, no, invId)
+    fun finalInv(): Invoice = build().let { if (it.kind == 0 && it.pays.isNotEmpty() && it.totals().total <= 0L) it.copy(paid = true) else it }
 
     PageScaffold((if (invId == 0L) "ثبت " else "ویرایش ") + InvFmt.kindLabel(kind), onBack) {
         SectionCard {
             ComboSingle("نوع سند", listOf(0 to "فاکتور فروش", 1 to "پیش‌فاکتور"), kind) { k ->
                 kind = k
-                if (invId == 0L) no = (if (k == 1) vm.invSet.nextPro else vm.invSet.next).toString()
+                if (invId == 0L) no = vm.suggestNum(k)
             }
             Spacer(Modifier.height(10.dp))
-            Field(no, { no = it }, if (kind == 1) "شمارهٔ پیش‌فاکتور" else "شمارهٔ فاکتور", number = true)
+            Field(no, { no = it }, if (kind == 1) "شمارهٔ پیش‌فاکتور" else "شمارهٔ فاکتور")
+            if (numDup) Text("این شماره قبلاً برای یک " + InvFmt.kindLabel(kind) + " دیگر ثبت شده است.", color = Red, fontSize = 12.sp)
+            else if (numBlank) Text("شمارهٔ فاکتور را وارد کن.", color = Red, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
-            DateTimeRow("تاریخ (قابل تغییر)", ts, false) { ts = it }
+            if (ts == 0L) {
+                Text("تاریخ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                SoftButton("📅 بدون تاریخ — برای انتخاب تاریخ بزن", Modifier.fillMaxWidth()) { ts = System.currentTimeMillis() }
+            } else {
+                DateTimeRow("تاریخ (قابل تغییر)", ts, false) { ts = it }
+                TextButton(onClick = { ts = 0L }) { Text("حذف تاریخ (خالی بماند)", fontSize = 12.sp) }
+            }
         }
         SectionCard {
             Text("مشتری", fontWeight = FontWeight.Bold)
@@ -383,6 +417,29 @@ fun InvoiceEditPage(vm: MainViewModel, initial: Invoice?, newKind: Int, onBack: 
             if (tot.tax > 0) Hint("مالیات: " + InvFmt.money(tot.tax, toman) + " " + unit + " (روی مبلغ بعد از تخفیف)")
             Spacer(Modifier.height(12.dp))
             Field(debtText, { debtText = it }, "بدهی قبلی مشتری ($unit)", number = true, money = true)
+            Spacer(Modifier.height(12.dp))
+            Text("پرداختی‌ها", fontWeight = FontWeight.Bold)
+            Hint("هر مبلغی که مشتری پرداخت کرده را با تاریخ اضافه کن؛ از مبلغ نهایی کم می‌شود.")
+            pays.forEachIndexed { i, p ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        (if (p.ts > 0L) Fa.digits(Jalali.full(p.ts)) else "بدون تاریخ"),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                    )
+                    Text(InvFmt.money(p.amount, toman) + " " + unit, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Green)
+                    TextButton(onClick = { pays.removeAt(i) }) { Text("🗑", color = Red) }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+            Field(payText, { payText = it }, "مبلغ پرداختی ($unit)", number = true, money = true)
+            Spacer(Modifier.height(8.dp))
+            DateTimeRow("تاریخ پرداخت", payTs, false) { payTs = it }
+            Spacer(Modifier.height(6.dp))
+            val payAmt = Math.round(InvFmt.parse(payText) * mul)
+            SoftButton("＋ افزودن پرداختی", Modifier.fillMaxWidth(), enabled = payAmt > 0) {
+                pays.add(Pay(payTs, payAmt)); payText = ""
+            }
             Spacer(Modifier.height(8.dp))
             Field(notes, { notes = it }, "توضیحات (در فاکتور نمایش داده می‌شود)", singleLine = false)
             Spacer(Modifier.height(8.dp))
@@ -393,15 +450,16 @@ fun InvoiceEditPage(vm: MainViewModel, initial: Invoice?, newKind: Int, onBack: 
             if (tot.disc > 0) TotalLine("تخفیف", -tot.disc, toman, unit, Red)
             if (tot.tax > 0) TotalLine("مالیات", tot.tax, toman, unit)
             if (tot.debt > 0) TotalLine("بدهی قبلی", tot.debt, toman, unit)
+            if (tot.pay > 0) TotalLine("پرداختی‌ها", -tot.pay, toman, unit, Green)
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Row {
                 Text("مبلغ قابل پرداخت", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(InvFmt.money(tot.total, toman) + " " + unit, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
             }
         }
-        val ok = items.isNotEmpty()
-        PrimaryButton("ذخیره و نمایش PDF", enabled = ok) { vm.saveInvoice(build(), saveCust, true); onBack() }
-        SoftButton("فقط ذخیره", Modifier.fillMaxWidth(), enabled = ok) { vm.saveInvoice(build(), saveCust, false); onBack() }
+        val ok = items.isNotEmpty() && !numBlank && !numDup
+        PrimaryButton("ذخیره و نمایش PDF", enabled = ok) { vm.saveInvoice(finalInv(), saveCust, true); onBack() }
+        SoftButton("فقط ذخیره", Modifier.fillMaxWidth(), enabled = ok) { vm.saveInvoice(finalInv(), saveCust, false); onBack() }
         if (invId != 0L) SoftButton("حذف", Modifier.fillMaxWidth()) { confirmDelete = true }
         Spacer(Modifier.height(20.dp))
     }
@@ -429,7 +487,7 @@ fun InvoicePdfDialog(vm: MainViewModel, inv: Invoice, onDismiss: () -> Unit) {
     var paper by rememberSaveable { mutableStateOf(vm.invSet.paper) }
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
     var pages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
-    val name = (if (inv.kind == 1) "proforma-" else "invoice-") + inv.no + ".pdf"
+    val name = (if (inv.kind == 1) "proforma-" else "invoice-") + inv.num.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".pdf"
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val b = bytes
         if (uri != null && b != null) vm.say(if (Share.write(ctx, uri, b)) "PDF ذخیره شد" else "ذخیره نشد")
@@ -444,7 +502,7 @@ fun InvoicePdfDialog(vm: MainViewModel, inv: Invoice, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(InvFmt.kindLabel(inv.kind) + " " + Fa.digits(inv.no.toString()), fontWeight = FontWeight.Bold) },
+        title = { Text(InvFmt.kindLabel(inv.kind) + " " + Fa.digits(inv.num), fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 ComboSingle("اندازهٔ کاغذ", listOf("A4" to "A4", "A5" to "A5"), paper) { paper = it }

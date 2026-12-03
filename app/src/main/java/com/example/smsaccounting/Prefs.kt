@@ -22,12 +22,14 @@ class Prefs(ctx: Context) {
         toman = sp.getBoolean("inv_toman", true),
         paper = sp.getString("inv_paper", "A4") ?: "A4",
         footer = sp.getBoolean("inv_footer", true),
+        pat = sp.getString("inv_pat", "number") ?: "number",
+        patPro = sp.getString("inv_pat_pro", "number") ?: "number",
     )
 
     fun saveInvSettings(s: InvSettings) {
         sp.edit().putString("inv_name", s.name).putString("inv_addr", s.address).putString("inv_phone", s.phone)
             .putLong("inv_next", s.next).putLong("inv_next_pro", s.nextPro).putString("inv_notes", s.notes).putBoolean("inv_toman", s.toman).putString("inv_paper", s.paper)
-            .putBoolean("inv_footer", s.footer).apply()
+            .putBoolean("inv_footer", s.footer).putString("inv_pat", s.pat).putString("inv_pat_pro", s.patPro).apply()
     }
 
     /** تاریخ جدیدترین پیامکی که قبلاً بررسی شده */

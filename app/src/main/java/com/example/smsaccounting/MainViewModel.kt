@@ -167,13 +167,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 db.saveInvoice(i)
             }
             if (i.id == 0L) {
-                if (i.kind == 1) { if (i.no >= invSet.nextPro) saveInvSettings(invSet.copy(nextPro = i.no + 1)) }
-                else if (i.no >= invSet.next) saveInvSettings(invSet.copy(next = i.no + 1))
+                val st = invSet
+                if (i.kind == 1) { if (i.num == InvFmt.make(st.patPro, st.nextPro)) saveInvSettings(st.copy(nextPro = st.nextPro + 1)) }
+                else if (i.num == InvFmt.make(st.pat, st.next)) saveInvSettings(st.copy(next = st.next + 1))
             }
             Store.notifyChanged()
             if (thenPdf) invPdf = i.copy(id = id)
             status = "فاکتور ذخیره شد"
         }
+    }
+
+    fun invNumTaken(kind: Int, num: String, exceptId: Long) =
+        invoices.any { it.kind == kind && it.id != exceptId && it.num.trim().equals(num.trim(), ignoreCase = true) }
+
+    /** شمارهٔ پیشنهادی بعدی که قبلاً استفاده نشده باشد */
+    fun suggestNum(kind: Int): String {
+        var c = if (kind == 1) invSet.nextPro else invSet.next
+        val p = if (kind == 1) invSet.patPro else invSet.pat
+        var n = InvFmt.make(p, c)
+        var guard = 0
+        while (invNumTaken(kind, n, 0L) && guard++ < 10000) { c++; n = InvFmt.make(p, c) }
+        return n
     }
 
     fun deleteInvoice(i: Invoice) = io { db.deleteInvoice(i.id) }

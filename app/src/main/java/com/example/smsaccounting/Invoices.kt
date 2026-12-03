@@ -12,12 +12,14 @@ data class InvItem(val desc: String, val qty: Double, val unit: Long, val note: 
     val total: Long get() = Math.round(qty * unit)
 }
 
+data class Pay(val ts: Long, val amount: Long) // مبلغ به ریال
+
 data class Customer(val id: Long, val name: String, val phone: String, val address: String)
 
 data class Invoice(
     val id: Long,
-    val no: Long,
-    val ts: Long,
+    val num: String,
+    val ts: Long,       // ۰ یعنی بدون تاریخ
     val custName: String,
     val custPhone: String,
     val custAddr: String,
@@ -30,16 +32,31 @@ data class Invoice(
     val notes: String,
     val paid: Boolean,
     val kind: Int = 0,      // 0 فاکتور فروش، 1 پیش‌فاکتور
+    val pays: List<Pay> = emptyList(),
 )
 
-class InvTotals(val sub: Long, val disc: Long, val tax: Long, val debt: Long, val total: Long)
+class InvTotals(val sub: Long, val disc: Long, val tax: Long, val debt: Long, val pay: Long, val total: Long)
 
 fun Invoice.totals(): InvTotals {
     val sub = items.sumOf { it.total }
     val disc = (if (discMode == 0) Math.round(sub * discVal / 100.0) else Math.round(discVal)).coerceIn(0L, sub)
     val base = sub - disc
     val tax = (if (taxMode == 0) Math.round(base * taxVal / 100.0) else Math.round(taxVal)).coerceAtLeast(0L)
-    return InvTotals(sub, disc, tax, debt, base + tax + debt)
+    val pay = pays.sumOf { it.amount }
+    return InvTotals(sub, disc, tax, debt, pay, base + tax + debt - pay)
+}
+
+fun paysToJson(p: List<Pay>): String {
+    val a = JSONArray()
+    for (i in p) a.put(JSONObject().put("t", i.ts).put("a", i.amount))
+    return a.toString()
+}
+
+fun paysFromJson(s: String): List<Pay> = try {
+    val a = JSONArray(s)
+    (0 until a.length()).map { val o = a.getJSONObject(it); Pay(o.optLong("t"), o.optLong("a")) }
+} catch (e: Exception) {
+    emptyList()
 }
 
 fun itemsToJson(items: List<InvItem>): String {
@@ -69,9 +86,18 @@ data class InvSettings(
     val toman: Boolean,
     val paper: String,   // A4 یا A5
     val footer: Boolean,
+    val pat: String = "number",
+    val patPro: String = "number",
 )
 
 object InvFmt {
+    /** الگو مثل 140505-number؛ کلمهٔ number با شمارندهٔ خودکار جایگزین می‌شود (اگر نبود، شمارنده به انتها اضافه می‌شود) */
+    fun make(pattern: String, counter: Long): String {
+        val p = pattern.trim().ifBlank { "number" }
+        val r = Regex("number", RegexOption.IGNORE_CASE)
+        return if (r.containsMatchIn(p)) r.replace(p, counter.toString()) else p + counter
+    }
+
     fun kindLabel(kind: Int) = if (kind == 1) "پیش‌فاکتور" else "فاکتور فروش"
 
     fun money(rial: Long, toman: Boolean): String = Fa.money(if (toman) Math.round(rial / 10.0) else rial)

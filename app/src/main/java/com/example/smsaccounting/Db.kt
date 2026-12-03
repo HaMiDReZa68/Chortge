@@ -26,7 +26,7 @@ private fun Cursor.lngOrNull(n: String): Long? {
     return if (isNull(i)) null else getLong(i)
 }
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sms_accounting.db", null, 6) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sms_accounting.db", null, 7) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -67,6 +67,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sms_accounti
             """CREATE TABLE IF NOT EXISTS invoice (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 no INTEGER NOT NULL,
+                num TEXT NOT NULL DEFAULT '',
+                pays TEXT NOT NULL DEFAULT '[]',
                 ts INTEGER NOT NULL,
                 cust_name TEXT NOT NULL DEFAULT '',
                 cust_phone TEXT NOT NULL DEFAULT '',
@@ -87,6 +89,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sms_accounti
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 5) createV5Tables(db)
         if (oldVersion == 5) db.execSQL("ALTER TABLE invoice ADD COLUMN kind INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion in 5..6) {
+            db.execSQL("ALTER TABLE invoice ADD COLUMN num TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE invoice ADD COLUMN pays TEXT NOT NULL DEFAULT '[]'")
+            db.execSQL("UPDATE invoice SET num = CAST(no AS TEXT)")
+        }
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE tx ADD COLUMN account_id INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE tx ADD COLUMN sub TEXT NOT NULL DEFAULT ''")
@@ -683,12 +690,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sms_accounti
         readableDatabase.query("invoice", null, null, null, null, null, "ts DESC, id DESC").use { c ->
             while (c.moveToNext()) out.add(
                 Invoice(
-                    id = c.lng("id"), no = c.lng("no"), ts = c.lng("ts"),
+                    id = c.lng("id"), num = c.str("num").ifBlank { c.lng("no").toString() }, ts = c.lng("ts"),
                     custName = c.str("cust_name"), custPhone = c.str("cust_phone"), custAddr = c.str("cust_addr"),
                     items = itemsFromJson(c.str("items")),
                     discMode = c.int("disc_mode"), discVal = c.getDouble(c.getColumnIndexOrThrow("disc_val")),
                     taxMode = c.int("tax_mode"), taxVal = c.getDouble(c.getColumnIndexOrThrow("tax_val")),
-                    debt = c.lng("debt"), notes = c.str("notes"), paid = c.int("paid") == 1, kind = c.int("kind"),
+                    debt = c.lng("debt"), notes = c.str("notes"), paid = c.int("paid") == 1, kind = c.int("kind"), pays = paysFromJson(c.str("pays")),
                 )
             )
         }
@@ -697,7 +704,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sms_accounti
 
     fun saveInvoice(i: Invoice): Long {
         val v = ContentValues().apply {
-            put("no", i.no); put("ts", i.ts)
+            put("no", i.num.filter { it.isDigit() }.take(15).toLongOrNull() ?: 0L); put("num", i.num); put("ts", i.ts); put("pays", paysToJson(i.pays))
             put("cust_name", i.custName); put("cust_phone", i.custPhone); put("cust_addr", i.custAddr)
             put("items", itemsToJson(i.items))
             put("disc_mode", i.discMode); put("disc_val", i.discVal)
@@ -769,6 +776,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "sms_accounti
                     d.insert(t, null, cv)
                 }
             }
+            d.execSQL("UPDATE invoice SET num = CAST(no AS TEXT) WHERE num = ''")
             var accounts = 0
             d.rawQuery("SELECT COUNT(*) FROM account WHERE id = 1", null).use { c ->
                 if (c.moveToFirst()) accounts = c.getInt(0)
