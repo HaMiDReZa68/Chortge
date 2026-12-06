@@ -263,18 +263,20 @@ object InvoicePdf {
             drawLay(fl, L + 18f, y + 11f)
             y += fh + 16f
         }
-        if (y + 96f > limit) { finish(); start(); y = M }
+        val signH = if (stamp != null) 150f else 96f
+        if (y + signH > limit) { finish(); start(); y = M }
         val sp = paint(9.5f, true, OLIVE)
         val buyerX = R - 80f
-        val sellerX = L + 100f
+        val sellerX = L + (if (stamp != null) 112f else 100f)
         if (stamp != null) {
-            val maxW = 110f; val maxH = 62f
+            val maxW = 220f; val maxH = 124f
             val r = minOf(maxW / stamp.width, maxH / stamp.height)
             val w = stamp.width * r; val h = stamp.height * r
             c.drawBitmap(stamp, null, RectF(sellerX - w / 2, y, sellerX + w / 2, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        txC("امضا خریدار", buyerX, y + 78f, sp)
-        txC("مهر و امضا فروشنده", sellerX, y + 78f, sp)
+        val ly = y + (if (stamp != null) 140f else 78f)
+        txC("امضا خریدار", buyerX, ly, sp)
+        txC("مهر و امضا فروشنده", sellerX, ly, sp)
 
         finish()
         val bos = ByteArrayOutputStream()
