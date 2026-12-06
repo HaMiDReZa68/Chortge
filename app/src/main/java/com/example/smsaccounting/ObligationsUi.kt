@@ -44,8 +44,7 @@ fun ObligationsTab(vm: MainViewModel) {
     val all = vm.obligations.filter { filter == null || it.kind == filter }
     val open = all.filter { !it.done }.sortedBy { it.dueTs }
     val done = all.filter { it.done }.sortedByDescending { it.dueTs }
-    val needExact = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        !(ctx.getSystemService(android.app.AlarmManager::class.java)).canScheduleExactAlarms()
+    val needExact = false
 
     Column(Modifier.fillMaxSize()) {
         TopBar("سررسیدها") {

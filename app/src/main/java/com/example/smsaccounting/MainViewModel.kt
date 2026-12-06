@@ -78,7 +78,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        checkUpdate(false)
         viewModelScope.launch {
             Store.changes.collect {
                 loadMonth()

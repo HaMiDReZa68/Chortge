@@ -52,7 +52,11 @@ import androidx.compose.ui.unit.sp
 
 /** اثر انگشت / بیومتریک با API خود سیستم (بدون کتابخانهٔ اضافه) */
 object Bio {
+    /** مجوز USE_BIOMETRIC از برنامه حذف شده؛ اثر انگشت غیرفعال است */
+    private const val BIO_ENABLED = false
+
     fun available(ctx: Context): Boolean {
+        if (!BIO_ENABLED) return false
         if (android.os.Build.VERSION.SDK_INT < 28) return false
         return try {
             when {
@@ -70,6 +74,7 @@ object Bio {
     }
 
     fun prompt(ctx: Context, onOk: () -> Unit) {
+        if (!BIO_ENABLED) return
         if (android.os.Build.VERSION.SDK_INT < 28) return
         val ex = ctx.mainExecutor
         val b = BiometricPrompt.Builder(ctx)
