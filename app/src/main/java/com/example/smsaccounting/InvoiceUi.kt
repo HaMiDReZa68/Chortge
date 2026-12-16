@@ -485,15 +485,16 @@ private fun TotalLine(label: String, v: Long, toman: Boolean, unit: String, colo
 fun InvoicePdfDialog(vm: MainViewModel, inv: Invoice, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var paper by rememberSaveable { mutableStateOf(vm.invSet.paper) }
+    var noStamp by rememberSaveable { mutableStateOf(false) }
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
     var pages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
-    val name = (if (inv.kind == 1) "proforma-" else "invoice-") + inv.num.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".pdf"
+    val name = (if (inv.kind == 1) "proforma-" else "invoice-") + inv.num.replace(Regex("[^A-Za-z0-9._-]"), "_") + (if (noStamp) "-nostamp" else "") + ".pdf"
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         val b = bytes
         if (uri != null && b != null) vm.say(if (Share.write(ctx, uri, b)) "PDF ذخیره شد" else "ذخیره نشد")
     }
-    LaunchedEffect(paper, inv, vm.invImgVer, vm.invSet) {
-        val b = withContext(Dispatchers.Default) { InvoicePdf.build(ctx, inv, vm.invSet, paper) }
+    LaunchedEffect(paper, noStamp, inv, vm.invImgVer, vm.invSet) {
+        val b = withContext(Dispatchers.Default) { InvoicePdf.build(ctx, inv, vm.invSet, paper, !noStamp) }
         val p = withContext(Dispatchers.Default) { InvoicePdf.previews(ctx, b, 900) }
         bytes = b
         pages = p
@@ -520,6 +521,11 @@ fun InvoicePdfDialog(vm: MainViewModel, inv: Invoice, onDismiss: () -> Unit) {
                         contentScale = ContentScale.FillWidth,
                     )
                 }
+                SoftButton(
+                    if (noStamp) "✓ چاپ بدون مهر (برای زدن مهر روی کاغذ)" else "چاپ بدون مهر",
+                    Modifier.fillMaxWidth(),
+                ) { noStamp = !noStamp }
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SoftButton("ذخیره", Modifier.weight(1f), enabled = bytes != null) { saver.launch(name) }
                     SoftButton("اشتراک‌گذاری", Modifier.weight(1f), enabled = bytes != null) {

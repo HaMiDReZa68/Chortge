@@ -34,7 +34,7 @@ object InvoicePdf {
     private fun rl(s: String) = "‏$s"
 
     /** paper: "A4" یا "A5" */
-    fun build(ctx: Context, inv: Invoice, set: InvSettings, paper: String): ByteArray {
+    fun build(ctx: Context, inv: Invoice, set: InvSettings, paper: String, withStamp: Boolean = true): ByteArray {
         val tf = ResourcesCompat.getFont(ctx, R.font.vazirmatn_regular) ?: Typeface.DEFAULT
         val tfb = ResourcesCompat.getFont(ctx, R.font.vazirmatn_bold) ?: Typeface.DEFAULT_BOLD
         val a5 = paper == "A5"
@@ -85,7 +85,8 @@ object InvoicePdf {
         fun rrect(l: Float, t: Float, r: Float, b: Float, rad: Float, p: Paint) = c.drawRoundRect(RectF(l, t, r, b), rad, rad, p)
 
         val logo = InvImages.bitmap(ctx, "logo")
-        val stamp = InvImages.bitmap(ctx, "stamp")
+        val stampBmp = InvImages.bitmap(ctx, "stamp")
+        val stamp = if (withStamp) stampBmp else null
         val R = W - M
         val L = M
 
@@ -263,18 +264,18 @@ object InvoicePdf {
             drawLay(fl, L + 18f, y + 11f)
             y += fh + 16f
         }
-        val signH = if (stamp != null) 150f else 96f
+        val signH = if (stampBmp != null) 150f else 96f
         if (y + signH > limit) { finish(); start(); y = M }
         val sp = paint(9.5f, true, OLIVE)
         val buyerX = R - 80f
-        val sellerX = L + (if (stamp != null) 112f else 100f)
+        val sellerX = L + (if (stampBmp != null) 112f else 100f)
         if (stamp != null) {
             val maxW = 220f; val maxH = 124f
             val r = minOf(maxW / stamp.width, maxH / stamp.height)
             val w = stamp.width * r; val h = stamp.height * r
             c.drawBitmap(stamp, null, RectF(sellerX - w / 2, y, sellerX + w / 2, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        val ly = y + (if (stamp != null) 140f else 78f)
+        val ly = y + (if (stampBmp != null) 140f else 78f)
         txC("امضا خریدار", buyerX, ly, sp)
         txC("مهر و امضا فروشنده", sellerX, ly, sp)
 
